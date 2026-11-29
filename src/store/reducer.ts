@@ -1,7 +1,7 @@
 import { buildAnonymousRecord, QUEUE_LIMIT, type AnonymousPurchase } from '../features/analytics/collector';
 import { cartSubtotal, type CartItem } from '../features/cart/types';
 import { NO_CONSENT, PRIVACY_POLICY_VERSION, type Consent } from '../features/consent/types';
-import { computeCouponProgress, couponsForCart, todayIso } from '../features/coupons/couponLogic';
+import { computeCouponProgress, copiesOf, couponsForCart, todayIso } from '../features/coupons/couponLogic';
 import type { Coupon } from '../features/coupons/types';
 import type { ShoppingSession } from '../features/history/types';
 import { isFounderEligible, offerToCoupon, type PartnerOffer } from '../features/offers/feed';
@@ -140,6 +140,7 @@ export function reducer(state: AppState, action: Action): AppState {
         state.settings.stackCoupons,
       );
       const usedIds = action.markUsed ? new Set(progress.applied.map((c) => c.id)) : new Set<string>();
+      const usedCopies = (c: Coupon) => progress.appliedCopies[c.id] ?? 1;
       // «Salva, non usato»: in cassa il buono non è stato usato → niente sconto nella spesa salvata
       const notUsed = action.markUsed === false;
       const day = todayIso();
@@ -151,7 +152,9 @@ export function reducer(state: AppState, action: Action): AppState {
         subtotal,
         discount: notUsed ? 0 : progress.discount,
         toPay: notUsed ? subtotal : progress.toPay,
-        couponsUsed: notUsed ? [] : progress.applied.map((c) => c.name),
+        couponsUsed: notUsed
+          ? []
+          : progress.applied.map((c) => (usedCopies(c) > 1 ? `${c.name} ×${usedCopies(c)}` : c.name)),
       };
       const record = buildAnonymousRecord(session, state.consent, [...CHAINS.food, ...CHAINS.nonfood]);
       return {
@@ -159,7 +162,12 @@ export function reducer(state: AppState, action: Action): AppState {
         items: [],
         skipCoupons: [],
         coupons: usedIds.size
-          ? state.coupons.map((c) => (usedIds.has(c.id) ? { ...c, active: false, usedOn: day } : c))
+          ? state.coupons.map((c) => {
+              if (!usedIds.has(c.id)) return c;
+              const left = copiesOf(c) - usedCopies(c);
+              // restano copie dello stesso buono: resta attivo con le copie rimaste
+              return left > 0 ? { ...c, copies: left } : { ...c, active: false, usedOn: day };
+            })
           : state.coupons,
         history: [session, ...state.history].slice(0, HISTORY_LIMIT),
         analyticsQueue: record ? [...state.analyticsQueue, record].slice(-QUEUE_LIMIT) : state.analyticsQueue,

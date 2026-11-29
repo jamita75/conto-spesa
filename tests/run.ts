@@ -4,6 +4,7 @@ import { makeBarcode } from '../src/features/barcode/encode';
 import { budgetStatus, budgetWorsened } from '../src/features/budget/budget';
 import { parseRemoteConfig, pickSponsored, updateNeed } from '../src/features/remote/config';
 import { inviteMessage, savedMessage, shouldAskReview } from '../src/features/share/share';
+import { parseCouponText } from '../src/features/coupons/couponReader';
 import { guessPrivateLabel } from '../src/features/catalog/privateLabel';
 import { guessSegment } from '../src/features/catalog/segments';
 import {
@@ -534,6 +535,58 @@ t('fine spesa «Salva, non usato»: nessuno sconto salvato', () => {
   assert.equal(st.history[0].discount, 0);
   assert.equal(st.history[0].toPay, 3500);
   assert.equal(st.coupons[0].active, true);
+});
+
+// --- buoni uguali (copie) e lettura del buono dalla foto ---
+const coopBuono = (id: string, extra: Partial<Coupon> = {}): Coupon => ({
+  id, name: 'Buono 5 €', minSpend: 1500, kind: 'amount', value: 500, active: true,
+  scope: { kind: 'privateLabel' }, chain: 'Coop', ...extra,
+});
+const plCart = (cents: number) => [{ id: 'p', price: cents, qty: 1, createdAt: 0, privateLabel: true } as any];
+t('2 buoni uguali «5 € su 15 €»: servono 30 € per usarli entrambi', () => {
+  for (const stack of [false, true]) {
+    assert.equal(computeCouponProgress([coopBuono('1'), coopBuono('2')], plCart(1600), stack).discount, 500);
+    assert.equal(computeCouponProgress([coopBuono('1'), coopBuono('2')], plCart(3100), stack).discount, 1000);
+  }
+  // stesso risultato con un solo buono e 2 copie
+  const p = computeCouponProgress([coopBuono('x', { copies: 2 })], plCart(2000), false);
+  assert.equal(p.discount, 500);
+  assert.equal(p.scoped[0].copiesUsable, 1);
+  assert.equal(p.scoped[0].missing, 1000);
+  assert.equal(computeCouponProgress([coopBuono('x', { copies: 3 })], plCart(5000), false).discount, 1500);
+});
+t('fine spesa con 2 copie usate su 3: ne resta 1 attiva', () => {
+  let st = { ...initialState, coupons: [coopBuono('x', { copies: 3 })], items: plCart(3200) };
+  st = reducer(st, { type: 'session/finish', id: 's', markUsed: true });
+  assert.equal(st.history[0].discount, 1000);
+  assert.deepEqual(st.history[0].couponsUsed, ['Buono 5 € ×2']);
+  assert.equal(st.coupons[0].active, true);
+  assert.equal(st.coupons[0].copies, 1);
+});
+t('foto del buono Coop: valore, minimo, date, marchio, insegna, codice', () => {
+  const d = parseCouponText(
+    ['BUONO SCONTO', 'DA CONSERVARE', '5', '€', 'BUONO SCONTO', 'DA USARE SU UNA', 'SPESA MINIMA DI 15€', 'IN PRODOTTI COOP',
+      'Nei negozi Coop Alleanza 3.0', 'Dal 23/11 al 29/11/2026', 'DI PRODOTTI A MARCHIO COOP', 'Massimo 3 buoni in una spesa',
+      '(sconto massimo 15€ su 45€).', 'Non cumulabile con altri buoni', '68510014000000145'],
+    ['Conad', 'Coop'],
+    new Date(2026, 10, 29),
+  );
+  assert.equal(d.value, 500);
+  assert.equal(d.kind, 'amount');
+  assert.equal(d.minSpend, 1500);
+  assert.equal(d.startsOn, '2026-11-23');
+  assert.equal(d.expiresOn, '2026-11-29');
+  assert.equal(d.privateLabel, true);
+  assert.equal(d.chain, 'Coop');
+  assert.equal(d.maxPerSpesa, 3);
+  assert.equal(d.code, '68510014000000145');
+});
+t('foto del buono: percentuale e «valido fino al»', () => {
+  const d = parseCouponText(['Buono sconto 10%', 'su una spesa di almeno 30 euro', 'valido fino al 15/12/2026'], [], new Date(2026, 10, 1));
+  assert.equal(d.kind, 'percent');
+  assert.equal(d.value, 10);
+  assert.equal(d.minSpend, 3000);
+  assert.equal(d.expiresOn, '2026-12-15');
 });
 
 console.log(`\n${passed} test superati`);

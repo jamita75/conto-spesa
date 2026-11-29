@@ -74,6 +74,10 @@ storico delle spese e consensi privacy per statistiche anonime. Pubblico: anche 
   Checklist legale: `docs/PRIVACY-CHECKLIST.md`.
 - Buoni: ambito `scope` (tutta la spesa / marca del negozio / altre marche / reparti), `startsOn` + `expiresOn`.
   La spesa minima di un buono con ambito conta solo i prodotti del suo ambito (`eligibleSubtotal`).
+- Buoni uguali: `copies` (es. 2 buoni «5 € su 15 €»); anche buoni identici inseriti separatamente si raggruppano
+  (`sameCouponKey`). Ogni copia richiede la sua spesa minima (2 copie = 30 €), le copie valgono anche se «non cumulabili».
+  A fine spesa si scalano le copie usate (`appliedCopies`). «📷 Fotografa il buono»: OCR → `parseCouponText`
+  (valore, spesa minima, date «dal…al», marchio del negozio, insegna, «massimo N buoni», codice).
 - Limite di spesa: `settings.budget` (centesimi, resta tra una spesa e l'altra), logica in `features/budget/`,
   confronto con `toPay` (totale meno buoni). Barra `BudgetBar` nella Spesa, modale `budget`, avvisi una sola volta
   al peggioramento in `store/useBudgetAlerts.ts` (montato nel layout delle schede, vale anche durante la scansione).

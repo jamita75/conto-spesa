@@ -83,9 +83,15 @@ export type CouponStatus = {
   coupon: Coupon;
   /** spesa che conta per questo buono */
   base: Cents;
+  /** quanto manca per sbloccare la prima copia (o la copia successiva se ne hai più di una) */
   missing: Cents;
   unlocked: boolean;
   saving: Cents;
+  /** copie possedute (buoni uguali raggruppati) e copie che la spesa di oggi permette di usare */
+  copies: number;
+  copiesUsable: number;
+  /** tutti i buoni uguali raggruppati in questo stato */
+  group: Coupon[];
 };
 
 export type CouponProgress = {
@@ -96,8 +102,10 @@ export type CouponProgress = {
   /** buoni attivi ma non ancora validi oggi (promemoria) */
   upcoming: Coupon[];
   unlocked: Coupon[];
-  /** buoni applicati al conto (uno solo, o tutti se cumulabili) */
+  /** buoni applicati al conto (uno solo, o tutti se cumulabili; le copie dello stesso buono valgono sempre) */
   applied: Coupon[];
+  /** per ogni buono applicato, quante copie si usano */
+  appliedCopies: Record<string, number>;
   discount: Cents;
   toPay: Cents;
   /** prossimo traguardo sulla linea */
@@ -106,6 +114,16 @@ export type CouponProgress = {
 };
 
 const isWholeCart = (c: Coupon) => !c.scope || c.scope.kind === 'all';
+
+export const copiesOf = (c: Coupon) => Math.max(1, Math.min(9, Math.floor(c.copies ?? 1)));
+
+const scopeKey = (s?: CouponScope) =>
+  !s || s.kind === 'all' ? 'all' : s.kind === 'segments' ? `seg:${[...s.segments].sort().join(',')}` : s.kind;
+
+/** chiave dei buoni «uguali»: si sommano come copie dello stesso buono */
+export function sameCouponKey(c: Coupon): string {
+  return [c.kind, c.value, c.minSpend, scopeKey(c.scope), (c.chain ?? '').toLowerCase(), c.expiresOn ?? ''].join('|');
+}
 
 export function computeCouponProgress(
   coupons: Coupon[],
@@ -117,14 +135,30 @@ export function computeCouponProgress(
   const usable = coupons.filter((c) => isUsableToday(c, today));
   const upcoming = coupons.filter((c) => c.active && isNotYetValid(c, today));
 
-  const statuses: CouponStatus[] = usable.map((c) => {
+  // buoni uguali (stesso sconto, spesa minima, ambito e insegna) = copie dello stesso buono
+  const groups = new Map<string, Coupon[]>();
+  for (const c of usable) {
+    const k = sameCouponKey(c);
+    groups.set(k, [...(groups.get(k) ?? []), c]);
+  }
+
+  const statuses: CouponStatus[] = [...groups.values()].map((group) => {
+    const c = group[0];
+    const copies = c.kind === 'percent' ? 1 : group.reduce((n, g) => n + copiesOf(g), 0);
     const base = isWholeCart(c) ? subtotal : eligibleSubtotal(c, items);
+    const usableCopies =
+      base <= 0 ? 0 : c.minSpend > 0 ? Math.min(copies, Math.floor(base / c.minSpend)) : copies;
+    const one = couponSaving(c, base);
+    const nextTarget = c.minSpend * Math.min(copies, usableCopies + 1);
     return {
       coupon: c,
       base,
-      missing: Math.max(0, c.minSpend - base),
-      unlocked: base >= c.minSpend && base > 0,
-      saving: couponSaving(c, base),
+      missing: usableCopies === 0 ? Math.max(0, c.minSpend - base) : Math.max(0, nextTarget - base),
+      unlocked: usableCopies > 0,
+      saving: Math.min(base, one * usableCopies),
+      copies,
+      copiesUsable: usableCopies,
+      group,
     };
   });
 
@@ -134,6 +168,20 @@ export function computeCouponProgress(
   } else {
     const best = statuses.reduce<CouponStatus | undefined>((acc, s) => (!acc || s.saving > acc.saving ? s : acc), undefined);
     applied = best && best.saving > 0 ? [best] : [];
+  }
+  // distribuisce le copie usate sui buoni del gruppo (prima quelli che scadono prima)
+  const appliedCopies: Record<string, number> = {};
+  const appliedCoupons: Coupon[] = [];
+  for (const s of applied) {
+    let left = Math.max(1, s.copiesUsable);
+    const ordered = [...s.group].sort((x, y) => (x.expiresOn ?? '9999').localeCompare(y.expiresOn ?? '9999'));
+    for (const g of ordered) {
+      if (left <= 0) break;
+      const take = Math.min(left, copiesOf(g));
+      appliedCopies[g.id] = take;
+      appliedCoupons.push(g);
+      left -= take;
+    }
   }
   const discount = Math.min(subtotal, applied.reduce((sum, s) => sum + s.saving, 0));
 
@@ -158,7 +206,8 @@ export function computeCouponProgress(
     scoped: statuses.filter((s) => !isWholeCart(s.coupon)).sort((a, b) => a.missing - b.missing),
     upcoming,
     unlocked: statuses.filter((s) => s.unlocked).map((s) => s.coupon),
-    applied: applied.map((s) => s.coupon),
+    applied: appliedCoupons,
+    appliedCopies,
     discount,
     toPay: subtotal - discount,
     next,

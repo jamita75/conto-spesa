@@ -92,22 +92,31 @@ export function CouponLine({ progress, subtotal }: Props) {
             <View style={{ flex: 1 }}>
               <Text style={styles.detailName}>
                 {s.coupon.name} · {describeCoupon(s.coupon)}
+                {s.copies > 1 ? ` · ${s.copies} buoni` : ''}
               </Text>
               <Text style={styles.detailSub}>
-                Su {describeScope(s.coupon.scope)}: {formatEuro(s.base)} di {formatEuro(s.coupon.minSpend)}
+                Su {describeScope(s.coupon.scope)}: {formatEuro(s.base)} di{' '}
+                {formatEuro(s.coupon.minSpend * Math.min(s.copies, s.copiesUsable + 1))}
               </Text>
             </View>
             <CodeButton coupon={s.coupon} />
           </View>
           <View style={[styles.track, { marginTop: space(2) }]}>
             <View
-              style={[styles.fill, { width: pct(s.base, s.coupon.minSpend) }, isApplied(s.coupon) && { backgroundColor: colors.accent }]}
+              style={[
+                styles.fill,
+                { width: pct(s.base, s.coupon.minSpend * Math.min(s.copies, s.copiesUsable + 1)) },
+                isApplied(s.coupon) && { backgroundColor: colors.accent },
+              ]}
             />
           </View>
           <Text style={[styles.scopedMsg, s.unlocked && styles.gain]}>
             {s.unlocked
               ? isApplied(s.coupon)
-                ? `Sbloccato e applicato: −${formatEuro(s.saving)}`
+                ? s.copies > 1
+                  ? `${s.copiesUsable} di ${s.copies} buoni sbloccati: −${formatEuro(s.saving)}` +
+                    (s.copiesUsable < s.copies ? ` · mancano ${formatEuro(s.missing)} per il prossimo` : '')
+                  : `Sbloccato e applicato: −${formatEuro(s.saving)}`
                 : 'Sbloccato (ne conviene un altro)'
               : `Mancano ${formatEuro(s.missing)} in questi prodotti`}
           </Text>

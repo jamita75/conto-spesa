@@ -46,6 +46,7 @@ export function CouponPicker({
               <Text style={[styles.chipName, on ? { color: '#fff' } : { color: colors.muted }]} numberOfLines={1}>
                 {on ? '✓ ' : ''}
                 {c.name}
+                {(c.copies ?? 1) > 1 ? ` ×${c.copies}` : ''}
               </Text>
               <Text style={[styles.chipSub, on ? { color: '#D8F2E4' } : { color: colors.muted }]} numberOfLines={1}>
                 {on ? describeCoupon(c) : 'Non oggi'}

@@ -115,7 +115,10 @@ export default function CouponsScreen() {
                   <Text style={[styles.badge, { color: look.color, backgroundColor: look.bg }]}>
                     {st === 'used' && c.usedOn ? `✔ Usato il ${itDay(c.usedOn)}` : look.badge}
                   </Text>
-                  <Text style={styles.name}>{c.name}</Text>
+                  <Text style={styles.name}>
+                    {c.name}
+                    {(c.copies ?? 1) > 1 ? ` ×${c.copies}` : ''}
+                  </Text>
                   <Text style={styles.rule}>
                     {c.value === 0
                       ? `Obiettivo: arrivare a ${formatEuro(c.minSpend)}`

@@ -2,7 +2,7 @@ import DateTimePicker, { type DateTimePickerEvent } from '@react-native-communit
 import { CameraView, useCameraPermissions, type BarcodeScanningResult } from 'expo-camera';
 import * as Haptics from 'expo-haptics';
 import { router, useLocalSearchParams } from 'expo-router';
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   Alert,
   KeyboardAvoidingView,
@@ -12,6 +12,7 @@ import {
   StyleSheet,
   Text,
   TextInput,
+  ActivityIndicator,
   View,
   useWindowDimensions,
 } from 'react-native';
@@ -20,7 +21,9 @@ import { BarcodeView } from '../components/BarcodeView';
 import { BigButton, Choice, SectionTitle } from '../components/ui';
 import { makeBarcode } from '../features/barcode/encode';
 import { SEGMENTS, type Segment } from '../features/catalog/segments';
+import { parseCouponText } from '../features/coupons/couponReader';
 import type { CouponKind, CouponScope } from '../features/coupons/types';
+import { isOcrAvailable, recognizeText } from '../features/ocr/recognizer';
 import { CHAINS } from '../features/store/types';
 import { centsToInput, formatEuro, parseEuroInput } from '../lib/money';
 import { colors, font, radius, space } from '../lib/theme';
@@ -63,6 +66,10 @@ export default function CouponEdit() {
   const [segments, setSegments] = useState<Segment[]>(existing?.scope?.kind === 'segments' ? existing.scope.segments : []);
   const [code, setCode] = useState(existing?.code ?? '');
   const [scanning, setScanning] = useState(false);
+  const [copies, setCopies] = useState(existing?.copies ?? 1);
+  const [photoMode, setPhotoMode] = useState(false);
+  const [reading, setReading] = useState(false);
+  const camRef = useRef<CameraView>(null);
   const [permission, requestPermission] = useCameraPermissions();
 
   const chainOptions = [...new Set([...(state.store?.chain ? [state.store.chain] : []), ...CHAINS.food, ...CHAINS.nonfood])];
@@ -81,6 +88,65 @@ export default function CouponEdit() {
       if (!res.granted) return;
     }
     setScanning(true);
+  };
+
+  const startPhoto = async () => {
+    if (!permission?.granted) {
+      const res = await requestPermission();
+      if (!res.granted) return;
+    }
+    setPhotoMode(true);
+  };
+
+  /** foto del buono cartaceo → campi compilati (da controllare prima di salvare) */
+  const readCoupon = async () => {
+    if (!camRef.current || reading) return;
+    setReading(true);
+    try {
+      const photo = await camRef.current.takePictureAsync({ quality: 0.7 });
+      const lines = photo ? await recognizeText(photo.uri, photo, true) : [];
+      const d = parseCouponText(lines, chainOptions);
+      const filled: string[] = [];
+      if (d.value != null && d.kind) {
+        setKind(d.kind);
+        setValue(d.kind === 'amount' ? centsToInput(d.value) : String(d.value));
+        filled.push(`sconto ${d.kind === 'amount' ? formatEuro(d.value) : d.value + '%'}`);
+      }
+      if (d.minSpend) {
+        setMinSpend(centsToInput(d.minSpend));
+        filled.push(`spesa minima ${formatEuro(d.minSpend)}`);
+      }
+      if (d.privateLabel) {
+        setScopeKind('privateLabel');
+        filled.push('solo prodotti a marchio del negozio');
+      }
+      if (d.chain) {
+        setChain(d.chain);
+        filled.push(`vale da ${d.chain}`);
+      }
+      if (d.startsOn) setStarts(fromIso(d.startsOn));
+      if (d.expiresOn) {
+        setExpires(fromIso(d.expiresOn));
+        filled.push(`scade il ${fromIso(d.expiresOn).toLocaleDateString('it-IT')}`);
+      }
+      if (d.code && !code) setCode(d.code);
+      setPhotoMode(false);
+      Haptics.notificationAsync(filled.length ? Haptics.NotificationFeedbackType.Success : Haptics.NotificationFeedbackType.Warning);
+      Alert.alert(
+        filled.length ? 'Buono letto ✓' : 'Non riesco a leggerlo',
+        filled.length
+          ? `Ho compilato: ${filled.join(', ')}.${d.maxPerSpesa ? `\nSul buono c'è scritto: massimo ${d.maxPerSpesa} buoni nella stessa spesa.` : ''}\nControlla e tocca «Salva» in fondo.`
+          : 'Avvicinati, evita i riflessi e inquadra tutto il buono. Oppure scrivi i dati qui sotto.',
+      );
+    } catch {
+      setPhotoMode(false);
+    } finally {
+      setReading(false);
+    }
+  };
+
+  const onPhotoBarcode = (r: BarcodeScanningResult) => {
+    if (r.data && r.data !== code) setCode(r.data);
   };
 
   const onScanned = (r: BarcodeScanningResult) => {
@@ -135,6 +201,7 @@ export default function CouponEdit() {
       startsOn: starts ? toIso(starts) : undefined,
       chain: chain || undefined,
       scope,
+      copies: kind === 'amount' && copies > 1 ? copies : undefined,
     };
     if (existing) dispatch({ type: 'coupon/update', id: existing.id, patch: data });
     else dispatch({ type: 'coupon/add', coupon: data });
@@ -154,6 +221,32 @@ export default function CouponEdit() {
         },
       },
     ]);
+
+  if (photoMode) {
+    return (
+      <View style={{ flex: 1, backgroundColor: '#000' }}>
+        <CameraView
+          ref={camRef}
+          style={StyleSheet.absoluteFill}
+          facing="back"
+          barcodeScannerSettings={{ barcodeTypes: ['ean13', 'ean8', 'code128', 'code39', 'upc_a'] }}
+          onBarcodeScanned={onPhotoBarcode}
+        />
+        <View style={styles.scanOverlay} pointerEvents="none">
+          <View style={[styles.scanFrame, { height: '55%' }]} />
+          <Text style={styles.scanHint}>Inquadra tutto il buono, scritte e codice a barre</Text>
+        </View>
+        <View style={[styles.scanBottom, { paddingBottom: insets.bottom + space(4), gap: space(3) }]}>
+          {reading ? (
+            <ActivityIndicator color="#fff" size="large" />
+          ) : (
+            <BigButton label="📸 Scatta e compila" onPress={readCoupon} />
+          )}
+          <BigButton label="Annulla" variant="ghost" onPress={() => setPhotoMode(false)} />
+        </View>
+      </View>
+    );
+  }
 
   if (scanning) {
     return (
@@ -178,6 +271,9 @@ export default function CouponEdit() {
   return (
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <ScrollView contentContainerStyle={{ padding: space(4), paddingBottom: space(12) + insets.bottom }} keyboardShouldPersistTaps="handled">
+        {isOcrAvailable() ? (
+          <BigButton label="📷 Fotografa il buono: lo compilo io" onPress={startPhoto} style={{ marginBottom: space(2) }} />
+        ) : null}
         {!existing ? (
           <>
             <SectionTitle>Scelta rapida</SectionTitle>
@@ -236,6 +332,30 @@ export default function CouponEdit() {
             ? 'Lascia vuoto lo sconto se vuoi solo un obiettivo di spesa (es. arrivare a 50 €).'
             : 'La spesa minima conta solo i prodotti scelti qui sotto.'}
         </Text>
+
+        {kind === 'amount' ? (
+          <>
+            <SectionTitle>Quanti buoni uguali hai?</SectionTitle>
+            <View style={styles.row}>
+              <Pressable style={styles.stepBtn} onPress={() => setCopies((n) => Math.max(1, n - 1))} accessibilityLabel="Uno in meno">
+                <Text style={styles.stepTxt}>−</Text>
+              </Pressable>
+              <Text style={styles.copies}>{copies}</Text>
+              <Pressable style={styles.stepBtn} onPress={() => setCopies((n) => Math.min(9, n + 1))} accessibilityLabel="Uno in più">
+                <Text style={styles.stepTxt}>+</Text>
+              </Pressable>
+            </View>
+            {copies > 1 ? (
+              <Text style={styles.help}>
+                {(() => {
+                  const v = parseEuroInput(value) ?? 0;
+                  const m = parseEuroInput(minSpend) ?? 0;
+                  return `Ogni buono ha bisogno della sua spesa minima: con ${copies} buoni risparmi ${formatEuro(v * copies)} spendendo almeno ${formatEuro(m * copies)}.`;
+                })()}
+              </Text>
+            ) : null}
+          </>
+        ) : null}
 
         <SectionTitle>Su quali prodotti vale</SectionTitle>
         <Choice
@@ -350,6 +470,18 @@ export default function CouponEdit() {
 
 const styles = StyleSheet.create({
   presets: { flexDirection: 'row', flexWrap: 'wrap', gap: space(2) },
+  stepBtn: {
+    width: 64,
+    height: 56,
+    borderRadius: radius.md,
+    backgroundColor: colors.card,
+    borderWidth: 1.5,
+    borderColor: colors.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  stepTxt: { fontSize: 28, fontWeight: '800', color: colors.primary },
+  copies: { minWidth: 56, textAlign: 'center', fontSize: font.title, fontWeight: '800', color: colors.text },
   preset: {
     paddingVertical: space(3),
     paddingHorizontal: space(4),
