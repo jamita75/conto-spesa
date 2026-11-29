@@ -7,7 +7,6 @@ import {
   KeyboardAvoidingView,
   Platform,
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
   View,
@@ -291,30 +290,28 @@ export default function ScanScreen() {
         </View>
       ) : (
         <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.sheetWrap}>
-          <ScrollView
-            style={styles.sheet}
-            contentContainerStyle={{ padding: space(4), paddingBottom: insets.bottom + space(4) }}
-            keyboardShouldPersistTaps="handled"
-          >
-            {phase.candidates.length === 0 ? (
-              <Text style={styles.noRead}>
-                {ocr ? 'Prezzo non letto con sicurezza: scrivilo qui sotto o riprova avvicinandoti.' : 'Scrivi il prezzo:'}
-              </Text>
-            ) : null}
-            {ocr && phase.lines ? <ReadText lines={phase.lines} /> : null}
+          <View style={[styles.sheet, { paddingBottom: insets.bottom + space(3) }]}>
             <ItemEditor
+              compact
               key={phase.candidates.map((c) => c.cents).join('-') + (phase.name ?? '')}
               candidates={phase.candidates}
               initial={{ label: phase.name }}
               chain={chain}
-              confirmLabel="Aggiungi e continua"
               onCancel={() => setPhase({ kind: 'camera' })}
               onConfirm={(d) => {
                 addItem(d);
                 setPhase({ kind: 'camera' });
               }}
+              header={
+                phase.candidates.length === 0 ? (
+                  <Text style={styles.noRead}>
+                    {ocr ? 'Prezzo non letto con sicurezza: scrivilo qui sotto o riprova avvicinandoti.' : 'Scrivi il prezzo:'}
+                  </Text>
+                ) : null
+              }
+              footer={ocr && phase.lines ? <ReadText lines={phase.lines} /> : null}
             />
-          </ScrollView>
+          </View>
         </KeyboardAvoidingView>
       )}
     </View>
@@ -337,7 +334,7 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(255,255,255,0.9)',
     backgroundColor: 'rgba(255,255,255,0.04)',
   },
-  readBox: { marginBottom: space(3), padding: space(3), borderRadius: radius.md, backgroundColor: '#F1F3F0' },
+  readBox: { marginTop: space(1), padding: space(3), borderRadius: radius.md, backgroundColor: '#F1F3F0' },
   readTitle: { fontSize: 14, fontWeight: '700', color: '#5E6A62' },
   readText: { fontSize: 13, color: '#1B2420', marginTop: space(2), lineHeight: 19 },
   hint: { color: '#fff', marginTop: space(3), fontSize: 15, fontWeight: '600', textAlign: 'center', paddingHorizontal: space(8) },
@@ -373,7 +370,7 @@ const styles = StyleSheet.create({
   shutterInner: { width: 62, height: 62, borderRadius: 31, borderWidth: 3, borderColor: colors.primary },
   shutterHint: { color: '#fff', marginTop: space(2), fontWeight: '600' },
   sheetWrap: { position: 'absolute', left: 0, right: 0, bottom: 0, maxHeight: '75%' },
-  sheet: { backgroundColor: colors.bg, borderTopLeftRadius: radius.lg, borderTopRightRadius: radius.lg },
+  sheet: { flexShrink: 1, backgroundColor: colors.bg, borderTopLeftRadius: radius.lg, borderTopRightRadius: radius.lg },
   noRead: { fontSize: 14, color: colors.muted },
 });
 
