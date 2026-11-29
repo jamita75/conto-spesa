@@ -101,8 +101,9 @@ storico delle spese e consensi privacy per statistiche anonime. Pubblico: anche 
 - Prima di chiudere un lavoro: `npm run typecheck` e `npm test`.
 
 ### Prove in corso
-- Ramo `prova-contrasto` (APK 1.7.3-prova, versionCode 18, pre-release): contrasto con Skia prima dell'OCR, +11 MB.
-  La prossima versione su main deve avere versionCode ≥ 19 (chi ha installato la prova non può scendere).
+- Ramo `prova-contrasto` (APK 1.7.4-prova, versionCode 19, pre-release): contrasto con Skia prima dell'OCR (+11 MB),
+  Coop ok, Conad da verificare; conferma prodotto compatta (ItemEditor `compact`) da portare su main.
+  La prossima versione su main deve avere versionCode ≥ 20 (chi ha installato la prova non può scendere).
 
 ### Idee per il futuro (non ancora fatte)
 - Lettura codice EAN del prodotto per nome/categoria automatici
