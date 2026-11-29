@@ -15,6 +15,7 @@ import { formatEuro } from '../../lib/money';
 import { colors, font, radius, space } from '../../lib/theme';
 import { newId, useStore } from '../../store/AppStore';
 import { cartCoupons } from '../../store/reducer';
+import { useShare } from '../../store/useShare';
 
 export default function CartScreen() {
   const { state, dispatch } = useStore();
@@ -29,10 +30,12 @@ export default function CartScreen() {
   );
   const pieces = cartCount(state.items);
 
+  const { afterSessionSaved } = useShare();
   const finish = () => {
     const save = (markUsed: boolean) => {
       dispatch({ type: 'session/finish', id: newId(), markUsed });
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      afterSessionSaved(markUsed ? progress.discount : 0, state.history.length + 1);
     };
     const where = state.store?.chain ? ` da ${state.store.chain}` : '';
     const names = progress.applied.map((c) => `«${c.name}»`).join(', ');

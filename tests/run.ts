@@ -3,6 +3,7 @@ import { buildAnonymousRecord } from '../src/features/analytics/collector';
 import { makeBarcode } from '../src/features/barcode/encode';
 import { budgetStatus, budgetWorsened } from '../src/features/budget/budget';
 import { parseRemoteConfig, pickSponsored, updateNeed } from '../src/features/remote/config';
+import { inviteMessage, savedMessage, shouldAskReview } from '../src/features/share/share';
 import { guessPrivateLabel } from '../src/features/catalog/privateLabel';
 import { guessSegment } from '../src/features/catalog/segments';
 import {
@@ -512,6 +513,27 @@ t('quantità dal nome del cartellino', () => {
 });
 t('nome dal cartellino elettronico (con «100%» nel nome)', () => {
   assert.equal(extractProductName(['HANSHOW', '1163', '€/Kg', '279', 'RIGAT.100% F.PISELL.PER SCELTA G240', '8054890580939']), 'Rigat.100% f.pisell.per scelta g240');
+});
+
+// --- condivisione e recensione ---
+t('recensione: dopo 3 spese, poi non prima di 120 giorni', () => {
+  const now = new Date(2026, 11, 1);
+  assert.equal(shouldAskReview(2, undefined, now), false);
+  assert.equal(shouldAskReview(3, undefined, now), true);
+  assert.equal(shouldAskReview(9, new Date(2026, 10, 1).toISOString(), now), false);
+  assert.equal(shouldAskReview(9, new Date(2026, 6, 1).toISOString(), now), true);
+});
+t('messaggi di condivisione con link e importo', () => {
+  assert.ok(inviteMessage('https://x.it').endsWith('https://x.it'));
+  assert.ok(savedMessage(500, 'https://x.it').includes('5,00'));
+});
+t('fine spesa «Salva, non usato»: nessuno sconto salvato', () => {
+  const c = { id: 'a', name: 'Buono a', minSpend: 1000, kind: 'amount' as const, value: 500, active: true };
+  let st = { ...initialState, coupons: [c], items: [{ id: 'i', price: 3500, qty: 1, createdAt: 0 } as any] };
+  st = reducer(st, { type: 'session/finish', id: 's1', markUsed: false });
+  assert.equal(st.history[0].discount, 0);
+  assert.equal(st.history[0].toPay, 3500);
+  assert.equal(st.coupons[0].active, true);
 });
 
 console.log(`\n${passed} test superati`);

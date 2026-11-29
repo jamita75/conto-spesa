@@ -57,11 +57,39 @@ jobs:
           echo "VERSION=$VERSION" >> $GITHUB_ENV
           cp android/app/build/outputs/apk/release/app-release.apk conto-spesa-v$VERSION.apk
 
+      # Pacchetto per il Play Store (AAB). Se nei Secrets del repo ci sono UPLOAD_KEYSTORE_B64,
+      # UPLOAD_KEYSTORE_PASSWORD e UPLOAD_KEY_ALIAS viene firmato con la chiave di caricamento;
+      # altrimenti resta firmato «debug» e va firmato a mano prima di caricarlo (vedi GUIDA.md).
+      - name: Compila AAB per il Play Store
+        if: github.ref_name == 'main'
+        working-directory: android
+        run: ./gradlew bundleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a,armeabi-v7a
+
+      - name: Firma AAB
+        if: github.ref_name == 'main'
+        env:
+          KS_B64: ${{ secrets.UPLOAD_KEYSTORE_B64 }}
+          KS_PASS: ${{ secrets.UPLOAD_KEYSTORE_PASSWORD }}
+          KS_ALIAS: ${{ secrets.UPLOAD_KEY_ALIAS }}
+        run: |
+          AAB=conto-spesa-v$VERSION-playstore.aab
+          cp android/app/build/outputs/bundle/release/app-release.aab "$AAB"
+          if [ -n "$KS_B64" ]; then
+            echo "$KS_B64" | base64 -d > upload.keystore
+            zip -q -d "$AAB" 'META-INF/*' || true
+            jarsigner -sigalg SHA256withRSA -digestalg SHA-256 -keystore upload.keystore -storepass "$KS_PASS" "$AAB" "$KS_ALIAS"
+            rm -f upload.keystore
+            echo "AAB firmato con la chiave di caricamento"
+          else
+            mv "$AAB" "conto-spesa-v$VERSION-playstore-DA-FIRMARE.aab"
+            echo "Nessuna chiave nei Secrets: AAB da firmare"
+          fi
+
       - name: Pubblica Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release create "v$VERSION" conto-spesa-v$VERSION.apk \
+          gh release create "v$VERSION" conto-spesa-v$VERSION.apk $(ls conto-spesa-v$VERSION-playstore*.aab 2>/dev/null) \
             --title "Conto Spesa v$VERSION" \
             --notes "APK Android. Apri il file dal telefono e installalo (consenti l'installazione da origini sconosciute)." \
             $([ "${{ github.ref_name }}" != "main" ] && echo "--prerelease --target ${{ github.ref_name }}")

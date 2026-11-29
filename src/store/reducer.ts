@@ -30,6 +30,8 @@ export type AppState = {
   items: CartItem[];
   coupons: Coupon[];
   history: ShoppingSession[];
+  /** quando è stata chiesta l'ultima recensione sul Play Store (ISO) */
+  reviewAskedAt?: string;
   settings: Settings;
   consent: Consent;
   /** record anonimi in attesa di invio (solo con consenso) */
@@ -77,6 +79,7 @@ export type Action =
   /** markUsed: i buoni applicati vengono segnati come usati (e spenti) */
   | { type: 'session/finish'; id: string; markUsed?: boolean }
   | { type: 'cart/toggleCoupon'; id: string }
+  | { type: 'review/asked'; at: string }
   | { type: 'history/remove'; id: string }
   | { type: 'coupon/add'; coupon: Omit<Coupon, 'id'> }
   | { type: 'coupon/update'; id: string; patch: Partial<Omit<Coupon, 'id'>> }
@@ -119,6 +122,8 @@ export function reducer(state: AppState, action: Action): AppState {
       return { ...state, items: state.items.filter((i) => i.id !== action.id) };
     case 'cart/clear':
       return { ...state, items: [], skipCoupons: [] };
+    case 'review/asked':
+      return { ...state, reviewAskedAt: action.at };
     case 'cart/toggleCoupon': {
       const skip = state.skipCoupons ?? [];
       return {
@@ -135,6 +140,8 @@ export function reducer(state: AppState, action: Action): AppState {
         state.settings.stackCoupons,
       );
       const usedIds = action.markUsed ? new Set(progress.applied.map((c) => c.id)) : new Set<string>();
+      // «Salva, non usato»: in cassa il buono non è stato usato → niente sconto nella spesa salvata
+      const notUsed = action.markUsed === false;
       const day = todayIso();
       const session: ShoppingSession = {
         id: action.id,
@@ -142,9 +149,9 @@ export function reducer(state: AppState, action: Action): AppState {
         store: state.store,
         items: state.items,
         subtotal,
-        discount: progress.discount,
-        toPay: progress.toPay,
-        couponsUsed: progress.applied.map((c) => c.name),
+        discount: notUsed ? 0 : progress.discount,
+        toPay: notUsed ? subtotal : progress.toPay,
+        couponsUsed: notUsed ? [] : progress.applied.map((c) => c.name),
       };
       const record = buildAnonymousRecord(session, state.consent, [...CHAINS.food, ...CHAINS.nonfood]);
       return {

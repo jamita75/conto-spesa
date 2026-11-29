@@ -95,17 +95,19 @@ storico delle spese e consensi privacy per statistiche anonime. Pubblico: anche 
   l'aggiornamento»; `latestVersionCode` → `UpdateBanner` chiudibile. A ogni nuova versione alzare `android.versionCode`.
   Spazi sponsorizzati: `ads.enabled` + `ads.items` → `SponsoredCard` (uno solo, in fondo alla Spesa, «Sponsorizzato · …»,
   nessun tracciamento). Modifiche a `config/`, `offers/`, `server/` non rifanno l'APK.
+- Contrasto: prima dell'OCR il ritaglio del riquadro viene messo in bianco e nero con contrasto ×2,2 (Skia, `extractEnhanced`);
+  se Skia fallisce si usa il ritaglio semplice (expo-image-manipulator). Conferma prodotto in scansione: `ItemEditor compact`
+  (prezzo+quantità su una riga, reparto/marca richiudibili, pulsante «✓ Aggiungi X €» sempre visibile).
+- Condivisione: `features/share` + `store/useShare.ts`. «Consiglia a un amico» nel Profilo; a fine spesa con buono usato
+  «🎉 Hai risparmiato X €» → condividi; dopo 3 spese richiesta recensione Play (expo-store-review, max ogni 120 giorni).
+  Link da `config/app.json → shareUrl` (oggi pagina GitHub, poi scheda Play Store).
+- Play Store: il workflow su main produce anche l'AAB; firmato se nei Secrets ci sono UPLOAD_KEYSTORE_B64/PASSWORD/KEY_ALIAS.
+  L'APK di GitHub resta firmato con la chiave debug del modello (stessa per tutti gli aggiornamenti).
 - Regola generale: funzionalità e facilità d'uso prima di tutto, qualsiasi utente deve riuscire a usare l'app.
 - Icona: sorgenti SVG in `assets/source/` (lampadina bicolore Creaitivity arancio/blu con carrello e €).
 - Ogni nuova funzione: cartella in `src/features/`, logica pura + test in `tests/run.ts`, poi la schermata.
 - Prima di chiudere un lavoro: `npm run typecheck` e `npm test`.
 
-### Prove in corso
-- Ramo `prova-contrasto` (APK 1.7.4-prova, versionCode 19, pre-release): contrasto con Skia prima dell'OCR (+11 MB),
-  Coop ok, Conad da verificare; conferma prodotto compatta (ItemEditor `compact`) da portare su main.
-  La prossima versione su main deve avere versionCode ≥ 20 (chi ha installato la prova non può scendere).
-
 ### Idee per il futuro (non ancora fatte)
 - Lettura codice EAN del prodotto per nome/categoria automatici
 - Lista della spesa condivisa
-- Versione per il Play Store: AAB firmato con chiave propria

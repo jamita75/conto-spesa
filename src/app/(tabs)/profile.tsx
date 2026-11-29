@@ -6,10 +6,12 @@ import { Alert, ScrollView, Share, Text } from 'react-native';
 import { exportFromServer } from '../../features/analytics/uploader';
 import { BigButton, Card, SectionTitle, SwitchRow, styles as ui } from '../../components/ui';
 import { colors, font, space } from '../../lib/theme';
+import { useShare } from '../../store/useShare';
 import { useStore } from '../../store/AppStore';
 
 export default function ProfileScreen() {
   const { state, dispatch } = useStore();
+  const { shareInvite } = useShare();
   const consentDate = state.consent.updatedAt ? new Date(state.consent.updatedAt).toLocaleDateString('it-IT') : null;
 
   const wipe = () =>
@@ -24,6 +26,7 @@ export default function ProfileScreen() {
 
   return (
     <ScrollView contentContainerStyle={{ padding: space(4), paddingBottom: space(10) }}>
+      <BigButton label="📲 Consiglia Conto Spesa a un amico" onPress={shareInvite} style={{ marginBottom: space(2) }} />
 
       <SectionTitle>Fotocamera</SectionTitle>
       <Card>

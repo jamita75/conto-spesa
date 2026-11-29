@@ -30,6 +30,8 @@ export type RemoteConfig = {
   latestVersionCode: number;
   updateUrl: string;
   updateMessage?: string;
+  /** link usato nei messaggi «Consiglia a un amico» */
+  shareUrl?: string;
   adsEnabled: boolean;
   sponsored: Sponsored[];
 };
@@ -81,6 +83,7 @@ export function parseRemoteConfig(raw: unknown): RemoteConfig {
     latestVersionCode: int(r.latestVersionCode),
     updateUrl: url(r.updateUrl) ?? DEFAULT_UPDATE_URL,
     updateMessage: str(r.updateMessage, 300),
+    shareUrl: url(r.shareUrl),
     adsEnabled: ads.enabled === true,
     sponsored,
   };
