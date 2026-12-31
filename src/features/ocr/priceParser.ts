@@ -14,7 +14,7 @@ export type PriceCandidate = {
   source: string;
 };
 
-const UNIT_HINT = /(\/\s*(kg|lt?|l\b|g\b|hg|pz|mt?)|al\s*(kg|lt|litro|l\b|pz|hg)|€\s*\/|prezzo\s+(al|per)|per\s*(kg|lt|litro)|eur\s*\/\s*kg)/i;
+const UNIT_HINT = /(\/\s*(kg|lt?|l\b|g\b|hg|pz|mt?)|al\s*(kg|lt|litro|l\b|pz|hg)|€\s*\/|prezzo\s+(al|per)|per\s*(kg|lt|litro)|eur\s*\/\s*kg|euro\s*al\s*\d)/i;
 const DATE_LIKE = /\b\d{1,2}[./-]\d{1,2}[./-]\d{2,4}\b/g;
 const PERCENT = /\d+[.,]?\d*\s*%/g;
 const PRICE_RX = /(€\s*)?(\d{1,4})\s?[.,]\s?(\d{2})(?!\d)(\s*€)?/g;
@@ -36,6 +36,22 @@ const MAX_CENTS = 999_99; // oltre 999,99 € su un'etichetta è quasi certament
  * "279", "2 79" o su due righe ("2" e "79"); il prezzo al kg come "11 63" con "€/Kg"
  * a volte sulla riga dopo. Le cifre a segmenti vengono talvolta lette come lettere.
  */
+
+/**
+ * Ripara numeri letti male: «al l2,76» / «€/ l2,76» = 2,76 al litro (la L è l'unità attaccata al numero);
+ * O, o, I, l, | dentro un numero con almeno 2 cifre vere diventano 0 e 1 («O,99» → «0,99»).
+ */
+function repairNumbers(line: string): string {
+  let t = line.replace(/\b(al|€\s*\/)\s*[lL]\s*(\d+[.,]\d{2})\b/gi, (_, a, n) => `al L ${n}`);
+  t = t.replace(/(?<![A-Za-zÀ-ÿ])[\dOoIl|]{1,4}\s?[.,]\s?[\dOoIl|]{2}(?![A-Za-zÀ-ÿ\d])/g, (tok) => {
+    const real = (tok.match(/\d/g) ?? []).length;
+    return real >= 2 ? tok.replace(/[Oo]/g, '0').replace(/[Il|]/g, '1') : tok;
+  });
+  return t;
+}
+
+/** «,69» senza lo zero davanti: l'OCR perde il «0» grande del prezzo */
+const LEADING_ZERO_RX = /^\s*[,.]\s?(\d{2})\s*(€)?\s*$/;
 
 /** righe fatte solo di cifre/simboli: lettere scambiate per cifre (O→0, I/l→1, S→5, Z→2, B→8) */
 function fixSegmentDigits(line: string): string {
@@ -93,7 +109,7 @@ export function extractQuantities(lines: string[]): number[] {
 }
 
 export function extractPriceCandidates(rawLines: string[]): PriceCandidate[] {
-  const lines = mergeLines(rawLines.map((l) => fixSegmentDigits(l.replace(/\s+/g, ' ').trim())).filter(Boolean));
+  const lines = mergeLines(rawLines.map((l) => fixSegmentDigits(repairNumbers(l.replace(/\s+/g, ' ').trim()))).filter(Boolean));
   const found = new Map<Cents, PriceCandidate>();
 
   const add = (cents: Cents, score: number, isUnitPrice: boolean, source: string) => {
@@ -137,6 +153,11 @@ export function extractPriceCandidates(rawLines: string[]): PriceCandidate[] {
     }
 
     if (!matchedSomething) {
+      const lz = cleaned.match(LEADING_ZERO_RX);
+      if (lz) {
+        add(parseInt(lz[1], 10), lz[2] ? 2 : 1, isUnit, line);
+        continue;
+      }
       const split = cleaned.match(SPLIT_PRICE_RX);
       if (split) {
         const cents = parseInt(split[2], 10) * 100 + parseInt(split[3], 10);

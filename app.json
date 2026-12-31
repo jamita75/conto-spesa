@@ -2,8 +2,8 @@
   "expo": {
     "name": "Conto Spesa",
     "slug": "conto-spesa",
-    "version": "1.8.2",
-    "orientation": "portrait",
+    "version": "1.8.3",
+    "orientation": "default",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
     "ios": {
@@ -19,7 +19,7 @@
       },
       "predictiveBackGestureEnabled": false,
       "package": "it.creaitivity.contospesa",
-      "versionCode": 22
+      "versionCode": 23
     },
     "web": {
       "favicon": "./assets/favicon.png"

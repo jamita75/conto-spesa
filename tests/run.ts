@@ -513,7 +513,25 @@ t('quantità dal nome del cartellino', () => {
   assert.deepEqual(extractQuantities(['Acqua 1,5 L']), [1.5]);
 });
 t('nome dal cartellino elettronico (con «100%» nel nome)', () => {
-  assert.equal(extractProductName(['HANSHOW', '1163', '€/Kg', '279', 'RIGAT.100% F.PISELL.PER SCELTA G240', '8054890580939']), 'Rigat.100% f.pisell.per scelta g240');
+  assert.equal(extractProductName(['HANSHOW', '1163', '€/Kg', '279', 'RIGAT.100% F.PISELL.PER SCELTA G240', '8054890580939']), 'Rigatoni 100% f. piselli per scelta 240g');
+});
+
+t('nome: abbreviazioni con il punto e unità davanti al numero', () => {
+  assert.equal(extractProductName(['SANTAL ZERO ML250 MIRTILLO PET', '8002580320396']), 'Santal zero 250ml mirtillo');
+  assert.equal(extractProductName(['PROSC.COTTO ALTA QUALITA G120', '8001234567890']), 'Prosciutto cotto alta qualita 120g');
+});
+t("nome: scarta indirizzi web e sceglie la riga prima dell'EAN", () => {
+  const n = extractProductName(['www.sito.it/wp-content/foto.jpg', 'Cerca', 'CAFFE SPLENDID CLASSICO', 'KG 0,250', 'EAN 8001234567890']);
+  assert.equal(n, 'Caffe splendid classico');
+});
+t('prezzo: «,69» senza zero, «Euro al l2,76» = 2,76 al litro', () => {
+  const c = extractPriceCandidates(['NGO MIX I', ',69', 'Euro al l2,76', 'SANTAL ZERO ML250 MIRTILLO PET', 'EAN 8002580320396', '€', '0,69']);
+  assert.equal(pickConfidentPrice(c)?.cents, 69);
+  assert.ok(c.some((x) => x.cents === 276 && x.isUnitPrice));
+});
+t('prezzo: O e l letti al posto di 0 e 1', () => {
+  assert.equal(extractPriceCandidates(['O,99 €'])[0].cents, 99);
+  assert.equal(extractPriceCandidates(['l,29 €'])[0].cents, 129);
 });
 
 // --- condivisione e recensione ---
